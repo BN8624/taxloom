@@ -113,8 +113,8 @@ pub struct Ledger {
     pub retirement_unmatched: Vec<(String, String)>,
     /// 반기 신고면 true(반기별 집계), 월별 신고면 false(월별 집계). 결과 엑셀의 시트 모양을 정한다.
     pub semiannual: bool,
-    /// 급여를 다음 달에 지급(귀속월 ≠ 지급월)하면 true. 급여 열은 귀속월 기준으로 두고 맨 위에 전년도 12월(귀속)
-    /// 한 줄(`v[0]`)을 더한다. 반기 신고면 반기 계가 1~5월·6~11월이 된다.
+    /// 급여를 다음 달에 지급(귀속월 ≠ 지급월)하면 true. 반기 신고에서만 쓴다. 급여 열은 귀속월 기준으로 두고
+    /// 맨 위에 전년도 12월(귀속) 한 줄(`v[0]`)을 더하며, 반기 계는 1~5월·6~11월이 된다.
     pub deferred: bool,
     pub year: i32,
     pub day_records: i64,

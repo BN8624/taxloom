@@ -62,10 +62,9 @@ const EXITS_GAP: usize = 3;
 #[derive(Clone, Copy)]
 struct Layout {
     semiannual: bool,
-    /// 익월지급: 급여 열(A~L)은 귀속월 기준이고 4행에 전년도 12월(계·총계 제외)을 둔다. 반기 신고는 7~11행
-    /// 1~5월, 12행 계, 13~18행 6~11월, 19행 계, 20행 12월, 21행 총계이고, 일용직·사업·기타소득은 양식
-    /// 그대로(지급월 1~6월·7~12월) 두고 그 앞에 월 열을 하나 넣는다(M열, 원래 M~X열은 N~Y열로 밀린다).
-    /// 월별 신고는 행이 그대로 7~18행 1~12월이다(급여대장 하나가 귀속월 하나).
+    /// 익월지급(반기 신고만): 급여 열(A~L)은 귀속월 기준으로 4행 전년도 12월, 7~11행 1~5월, 12행 계,
+    /// 13~18행 6~11월, 19행 계, 20행 12월, 21행 총계. 일용직·사업·기타소득은 양식 그대로(지급월 1~6월·7~12월)
+    /// 두고 그 앞에 월 열을 하나 넣는다(M열, 원래 M~X열은 N~Y열로 밀린다).
     deferred: bool,
     /// 사업소득(Q~T열)을 귀속월 기준으로 놓는지. 귀속년월과 지급월이 다른 건이 있을 때다(같으면 지급월 =
     /// 귀속월이라 일용직과 같은 배치). 반기 신고는 급여 익월지급과 같은 행, 월별 신고는 7~18행 1~12월이고
@@ -84,7 +83,7 @@ impl Layout {
         let s = ledger.semiannual;
         Layout {
             semiannual: s,
-            deferred: ledger.deferred,
+            deferred: s && ledger.deferred,
             business: ledger.attributed[0].is_some(),
             other: ledger.attributed[1].is_some(),
         }
@@ -313,7 +312,7 @@ impl Writer {
         self.put(grid, &format!("{}{row}", col(c)), value_at(ledger, layout, m, c), formula.as_deref());
     }
 
-    /// 익월지급의 급여 열: 4행 전년도 12월(귀속)과 반기 신고면 A열 월 이름(1~5, 계, 6~11, 계, 12)
+    /// 익월지급의 급여 열: 4행 전년도 12월(귀속)과 A열 월 이름(1~5, 계, 6~11, 계, 12)
     fn deferred_rows(&mut self, grid: &mut Element, ledger: &Ledger, layout: Layout) {
         let row = PRIOR_DECEMBER_ROW;
         self.put(grid, &format!("A{row}"), Some(12), None);
@@ -325,7 +324,7 @@ impl Writer {
         for c in 1..=SALARY_LAST_COL {
             copy_style(grid, c, 7, row);
         }
-        for r in std::iter::once(row).chain((7..=20).filter(|_| layout.semiannual)) {
+        for r in std::iter::once(row).chain(7..=20) {
             match month_label(r, true).as_deref().map(|t| (t, t.parse::<i64>())) {
                 Some((_, Ok(n))) => self.put(grid, &format!("A{r}"), Some(n), None),
                 Some((t, Err(_))) => set_text(grid, &format!("A{r}"), t),
@@ -433,12 +432,10 @@ impl Writer {
                 let halves = [format!("{a}13"), format!("{a}20")];
                 self.sum(&mut grid, &format!("{a}{total}"), &halves.join(","), &halves, 2);
             } else {
-                // 월별 신고: 신고서 금액은 매월 지급액에서 미제출비과세를 뺀 값이다. 익월지급이면 각 행은
-                // 다음 달 지급 신고분이라 4행(전년도 12월분, 1월 신고)에도 넣는다(총계에는 넣지 않음).
+                // 월별 신고: 신고서 금액은 매월 지급액에서 미제출비과세를 뺀 값이다.
                 if c == 4 {
-                    let first = if layout.deferred { 0 } else { 1 };
-                    for m in first..=12 {
-                        let row = if m == 0 { PRIOR_DECEMBER_ROW } else { layout.month_row(m) };
+                    for m in 1..=12 {
+                        let row = layout.month_row(m);
                         let reported = ledger.v[m][3].unwrap_or(0) - ledger.v[m][12].unwrap_or(0);
                         self.put(&mut grid, &format!("D{row}"), Some(reported), Some(&format!("C{row}-L{row}")));
                     }
@@ -880,12 +877,7 @@ pub fn guide_lines(ledger: &Ledger) -> Vec<(String, String)> {
     let layout = Layout::of(ledger);
     let sheet = sheet_name(ledger);
     line("집계 기준", format!("{sheet} 시트의 월별 내역과 합계는 선택한 원천 자료로 작성했습니다."));
-    if layout.deferred && !layout.semiannual {
-        line(
-            "지급 시기",
-            "익월지급(귀속월 다음 달에 급여 지급). 급여(A~L열)는 귀속월 기준입니다: 4행 전년도 12월, 7~18행 1~12월, 19행 총계(귀속 1~12월). 4행은 총계에 넣지 않습니다. 연말정산은 19행(귀속 1~12월)입니다.".into(),
-        );
-    } else if layout.deferred {
+    if layout.deferred {
         line(
             "지급 시기",
             "익월지급(귀속월 다음 달에 급여 지급). 급여(A~L열)는 귀속월 기준입니다: 4행 전년도 12월, 7~11행 1~5월, 12행 계(1~5월), 13~18행 6~11월, 19행 계(6~11월), 20행 12월, 21행 총계(1~12월). 4행은 계·총계에 넣지 않습니다. 상반기 원천징수이행상황신고(지급 1~6월)는 4행과 12행, 하반기(지급 7~12월)는 19행을 더해 봅니다. 연말정산은 21행(귀속 1~12월)입니다.".into(),
@@ -1014,9 +1006,7 @@ pub fn guide_lines(ledger: &Ledger) -> Vec<(String, String)> {
         "K열은 식대, L열은 자가운전 또는 자가운전보조비입니다. 월 지급액계에 이미 포함된 수당을 항목별로 집계합니다."
             .into(),
     );
-    if layout.deferred && !layout.semiannual {
-        line("신고서 계산액", "월마다 지급액(C)에서 미제출비과세(L)를 뺀 값을 D열에 표시합니다. 익월지급이라 각 행의 D는 다음 달 원천징수이행상황신고서 값입니다(4행 전년도 12월분은 1월 신고, 18행 12월분은 다음 해 1월 신고). D19는 4행을 빼고 귀속 1~12월을 더한 값입니다.".into());
-    } else if layout.deferred {
+    if layout.deferred {
         line("신고서 계산액", "12행 계(1~5월)·19행 계(6~11월)·20행 12월에 지급액(C)에서 미제출비과세(L)를 뺀 값을 D열에 표시합니다. 상반기 신고서와 대조할 때는 4행(전년도 12월)을 직접 더하세요. 12월(귀속)분은 다음 해 상반기에 신고하지만 연간 대조(27행)를 위해 D20에 넣었습니다.".into());
     } else if layout.semiannual {
         line("신고서 계산액", "상·하반기 소계에서 지급액(C)에서 미제출비과세(L)를 뺀 값을 D13·D20에 표시합니다. 월별 행의 D열은 비워 둡니다. 반기 금액을 직접 보완했다면 그 값을 우선합니다.".into());
@@ -1134,8 +1124,13 @@ fn app_properties(sheet: &str) -> Vec<u8> {
 
 /// 결과 통합 문서(xlsx)를 만든다.
 pub fn workbook_bytes(ledger: &Ledger) -> Result<Vec<u8>, String> {
-    if ledger.deferred && !ledger.has_prior_december() {
-        return Err(prior_december_missing(ledger));
+    if ledger.deferred {
+        if !ledger.semiannual {
+            return Err("익월지급은 반기 신고에서만 집계합니다.".into());
+        }
+        if !ledger.has_prior_december() {
+            return Err(prior_december_missing(ledger));
+        }
     }
     let mut template = zip::ZipArchive::new(std::io::Cursor::new(TEMPLATE)).map_err(|e| e.to_string())?;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();

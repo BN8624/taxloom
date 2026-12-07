@@ -34,7 +34,7 @@ pub struct PayrollTab {
     status: String,
     /// 신고 주기: 반기면 true(반기별 집계), 월별이면 false(월별 집계)
     semiannual: bool,
-    /// 급여 지급 시기: 익월지급(귀속월 다음 달 지급)이면 true
+    /// 급여 지급 시기: 익월지급(귀속월 다음 달 지급)이면 true. 반기 신고에서만 고를 수 있다.
     deferred: bool,
     /// 결과 엑셀 A1과 파일 이름에 쓸 업체명. 처음엔 기억한 이름 또는 파일명의 사업장명.
     employer: String,
@@ -224,7 +224,7 @@ impl PayrollTab {
     fn configured(&self, ledger: &Ledger) -> Ledger {
         let mut ledger = ledger.clone();
         ledger.semiannual = self.semiannual;
-        ledger.deferred = self.deferred;
+        ledger.deferred = self.semiannual && self.deferred;
         ledger
     }
 
@@ -344,17 +344,21 @@ impl PayrollTab {
                     };
                     ui.label(RichText::new(hint).small().color(style::MUTED));
                 });
+                if !self.semiannual {
+                    self.deferred = false;
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("급여 지급").strong());
                     ui.add_space(8.0);
                     ui.radio_value(&mut self.deferred, false, "당월지급");
-                    ui.radio_value(&mut self.deferred, true, "익월지급");
+                    ui.add_enabled_ui(self.semiannual, |ui| {
+                        ui.radio_value(&mut self.deferred, true, "익월지급")
+                            .on_disabled_hover_text("익월지급은 반기 신고에서만 집계합니다.");
+                    });
                     ui.add_space(8.0);
-                    let hint = if self.deferred && self.semiannual {
+                    let hint = if self.deferred {
                         "귀속월 다음 달 지급. 전년도 12월 급여대장도 함께 넣습니다. 급여는 귀속월 기준(전년12월 / 1~5월 / 계 / 6~11월 / 계 / 12월 / 총계)."
-                    } else if self.deferred {
-                        "귀속월 다음 달 지급. 전년도 12월 급여대장도 함께 넣습니다. 급여는 귀속월 기준(전년12월 / 1~12월 / 총계)."
                     } else {
                         "1월분 급여를 1월에 지급하는 경우(귀속월 = 지급월)."
                     };

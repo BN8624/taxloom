@@ -1,7 +1,7 @@
 //! 원본 `Payroll.exe --generate`와 같은 명령줄 도구(비교 시험용).
 //! 사용법: cargo run -p payroll --example generate -- [--monthly | --deferred] 원천.xlsx... 결과.xlsx
 //! `--monthly`를 주면 월별 신고(월별 시트)로, 없으면 반기 신고(반기별 시트)로 만든다.
-//! `--deferred`는 익월지급(전년도 12월 급여대장 포함)이다. `--monthly --deferred`로 함께 줄 수 있다.
+//! `--deferred`는 익월지급 반기 신고(전년도 12월 급여대장 포함)다.
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
